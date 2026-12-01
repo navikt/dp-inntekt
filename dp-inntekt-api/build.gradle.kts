@@ -16,7 +16,7 @@ application {
     mainClass.set("no.nav.dagpenger.inntekt.ApplicationKt")
 }
 
-val expediaGraphqlVersion = "11.0.0"
+val expediaGraphqlVersion = "11.1.0"
 val tbdLibs = "20261125.1015"
 dependencies {
 
