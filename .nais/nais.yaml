@@ -79,6 +79,7 @@ spec:
         - application: dp-inntekt-klassifiserer
         - application: dp-inntekt-frontend
         - application: dagpenger-regel-ui
+        - application: dp-migrering
         {{#if dev_access}}
           namespace: teamdagpenger
           cluster: dev-gcp
