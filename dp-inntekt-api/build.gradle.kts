@@ -17,7 +17,7 @@ application {
 }
 
 val expediaGraphqlVersion = "11.1.0"
-val tbdLibs = "20261201.1510"
+val tbdLibs = "20261202.0840"
 dependencies {
 
     implementation(project(":dp-inntekt-kontrakter"))
