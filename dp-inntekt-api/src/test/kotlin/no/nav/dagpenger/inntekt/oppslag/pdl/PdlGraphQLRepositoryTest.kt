@@ -1,5 +1,8 @@
 package no.nav.dagpenger.inntekt.oppslag.pdl
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder
 import com.github.tomakehurst.wiremock.client.WireMock
@@ -15,6 +18,7 @@ import org.intellij.lang.annotations.Language
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import wiremock.com.google.common.net.HttpHeaders
 import kotlin.test.assertNotNull
 
@@ -64,6 +68,35 @@ internal class PdlGraphQLRepositoryTest {
             shouldThrow<PersonNotFoundException> {
                 pdl.hentPerson("queryFeilet")
             }
+        }
+
+    @Test
+    fun `skal ikke logge token i headere til sikkerlogg`() =
+        runBlocking {
+            val sikkerlogg = LoggerFactory.getLogger("tjenestekall") as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            sikkerlogg.addAppender(appender)
+            wireMockServer.addPdlResponse(
+                matchingJsonPath("$.variables.ident", EqualToPattern("aktørId")),
+                WireMock.okJson(okResponse),
+            )
+            val pdl =
+                PdlGraphQLRepository(
+                    pdlGraphQLClientFactory(
+                        url = "${wireMockServer.baseUrl()}/graphql",
+                        oidcProvider = { "hemmelig-pdl-token" },
+                    ),
+                )
+
+            try {
+                pdl.hentPerson("aktørId")
+            } finally {
+                sikkerlogg.detachAppender(appender)
+            }
+
+            val loggmeldinger = appender.list.map { it.formattedMessage }
+            loggmeldinger.any { it.contains("REQUEST: ${wireMockServer.baseUrl()}/graphql") } shouldBe true
+            loggmeldinger.none { it.contains("hemmelig-pdl-token") } shouldBe true
         }
 
     @Language("JSON")
