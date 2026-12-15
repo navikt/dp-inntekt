@@ -83,7 +83,7 @@ fun pdlGraphQLClientFactory(
                         override fun log(message: String) = sikkerlogg.info { message }
                     }
 
-                level = LogLevel.HEADERS
+                level = LogLevel.INFO
             }
 
             defaultRequest {
