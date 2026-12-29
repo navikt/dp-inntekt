@@ -1,0 +1,21 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: dp-inntekt-api-alerts
+  namespace: teamdagpenger
+  labels:
+    team: teamdagpenger
+spec:
+  groups:
+    - name: dp-inntekt-api-alerts
+      rules:
+        - alert: InntektUgyldigRequest
+          expr: sum by (kaller, felt, aarsak) (increase(inntekt_ugyldig_request_total[15m])) > 0
+          for: 5m
+          labels:
+            namespace: teamdagpenger
+            severity: warning
+          annotations:
+            consequence: 'Kaller *\{{ $labels.kaller }}* sender requests dp-inntekt-api avviser (felt: `\{{ $labels.felt }}`, årsak: `\{{ $labels.aarsak }}`)'
+            action: 'Sjekk loggene i Loki: `{service_name="dp-inntekt-api"} |= "Ugyldig request"` og bruk callId til å finne tracen i Tempo'
