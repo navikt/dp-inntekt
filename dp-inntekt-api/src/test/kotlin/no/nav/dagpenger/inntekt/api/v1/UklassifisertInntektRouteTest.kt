@@ -17,6 +17,7 @@ import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import io.prometheus.metrics.model.registry.PrometheusRegistry
 import kotlinx.coroutines.runBlocking
 import no.nav.dagpenger.inntekt.Problem
 import no.nav.dagpenger.inntekt.api.v1.TestApplication.TEST_OAUTH_USER
@@ -52,10 +53,12 @@ import no.nav.dagpenger.inntekt.mapping.GUIArbeidsInntektMaaned
 import no.nav.dagpenger.inntekt.mapping.GUIInntekt
 import no.nav.dagpenger.inntekt.mapping.GUIInntektsKomponentResponse
 import no.nav.dagpenger.inntekt.mapping.InntektMedVerdikode
+import no.nav.dagpenger.inntekt.maskertPath
 import no.nav.dagpenger.inntekt.oppslag.Person
 import no.nav.dagpenger.inntekt.oppslag.PersonOppslag
 import no.nav.dagpenger.inntekt.oppslag.enhetsregister.EnhetsregisterClient
 import no.nav.dagpenger.inntekt.serder.inntektObjectMapper
+import no.nav.dagpenger.inntekt.sikkerLabel
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.readValue
 import java.math.BigDecimal
@@ -575,6 +578,66 @@ internal class UklassifisertInntektRouteTest {
             storeInntektCommandSlot.captured.manueltRedigert!!.begrunnelse shouldBe "Dette er en begrunnelse."
             verify(exactly = 0) { dpBehandlingKlient.rekjørBehandling(any(), any(), any(), any()) }
         }
+
+    @Test
+    fun `Post uklassifisert inntekt med tom beskrivelse gir 400 og registrerer feltet i metrikk`() =
+        mockInntektApi(
+            inntektskomponentClient = inntektskomponentClientMock,
+            inntektStore = inntektStoreMock,
+            dpBehandlingKlient = dpBehandlingKlient,
+        ) {
+            val body =
+                UklassifisertInntektRouteTest::class.java
+                    .getResource("/test-data/expected-uklassifisert-post-body.json")!!
+                    .readText()
+                    .replace("\"beskrivelse\": \"bil\"", "\"beskrivelse\": \"\"")
+
+            val før = antallUgyldig("virksomheter.inntekter.beskrivelse")
+            val response =
+                it.autentisert(
+                    httpMethod = HttpMethod.Post,
+                    endepunkt = "$uklassifisertInntekt/${inntektId.id}?erArena=true",
+                    body = body,
+                )
+
+            response.status shouldBe BadRequest
+            antallUgyldig("virksomheter.inntekter.beskrivelse") shouldBe før + 1
+        }
+
+    @Test
+    fun `Post uklassifisert inntekt med ugyldig JSON gir 400 og label ukjent`() =
+        mockInntektApi(
+            inntektskomponentClient = inntektskomponentClientMock,
+            inntektStore = inntektStoreMock,
+            dpBehandlingKlient = dpBehandlingKlient,
+        ) {
+            val før = antallUgyldig("ukjent")
+            val response =
+                it.autentisert(
+                    httpMethod = HttpMethod.Post,
+                    endepunkt = "$uklassifisertInntekt/${inntektId.id}?erArena=true",
+                    body = "{\"virksomheter\": [",
+                )
+
+            response.status shouldBe BadRequest
+            antallUgyldig("ukjent") shouldBe før + 1
+        }
+
+    @Test
+    fun `sikkerLabel og maskertPath fjerner klientstyrt innhold`() {
+        "a.b_c".sikkerLabel() shouldBe "a.b_c"
+        "ny\nlinje".sikkerLabel() shouldBe "ukjent"
+        "x".repeat(101).sikkerLabel() shouldBe "ukjent"
+        "/v1/inntekt/uklassifisert/01ABC?erArena=true".maskertPath() shouldBe "/v1/inntekt/uklassifisert/{inntektId}"
+    }
+
+    private fun antallUgyldig(felt: String): Double =
+        PrometheusRegistry.defaultRegistry
+            .scrape()
+            .filter { s -> s.metadata.name.startsWith("inntekt_ugyldig_request") }
+            .flatMap { s -> s.dataPoints.toList() }
+            .filter { p -> p.labels["felt"] == felt }
+            .sumOf { p -> (p as io.prometheus.metrics.model.snapshots.CounterSnapshot.CounterDataPointSnapshot).value }
 
     @Test
     fun `Post request for uklassifisrt inntekt med inntektId gir 400 Bad Request uten behandlingId og opplysningId når erArena er false`() =

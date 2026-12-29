@@ -93,7 +93,7 @@ fun StatusPagesConfig.statusPagesConfig() {
         call.respond(HttpStatusCode.BadRequest, error)
     }
     exception<BadRequestException> { call, cause ->
-        LOGGER.warn(cause) { "Request does not match expected json" }
+        call.registrerUgyldigRequest(cause)
         val error =
             Problem(
                 type = URI("urn:dp:error:inntekt:parameter"),
